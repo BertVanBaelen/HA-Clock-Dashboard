@@ -320,6 +320,10 @@ object QuickAlarm {
         else -> DraftAction(scriptEntityId = script, timing = Timing.AFTER, offsetMinutes = offset, delayMinutes = null)
     }
 
+    /** Earlier quick alarms that the new one replaces: the list keeps only the last one. */
+    fun earlier(alarms: List<Alarm>, label: String, newId: String): List<Alarm> =
+        alarms.filter { it.id != newId && !it.repeating && it.label == label }
+
     /** The regular ring to skip along with a quick alarm at [ringAt]: an enabled, repeating alarm ringing close to it. */
     fun skippable(rings: List<PlannedRing>, alarms: Map<String, Alarm>, ringAt: Long, now: Long): PlannedRing? =
         rings.filter { !it.snooze && it.ringAt > now }.sortedBy { it.ringAt }.firstOrNull { r ->

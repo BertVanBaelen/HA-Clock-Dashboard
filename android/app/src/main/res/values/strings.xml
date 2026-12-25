@@ -527,6 +527,7 @@
     <string name="checklist_items_hint">Tap an item to choose an automation or script that runs when you tick it.</string>
     <string name="checklist_add_action">+ Action</string>
     <string name="checklist_pick_action">Runs when “%s” is ticked</string>
+    <string name="checklist_bedtime">Bedtime</string>
     <string name="checklist_show">Show on the night display</string>
     <string name="checklist_show_hint">Every night from %s, until everything is ticked</string>
     <string name="checklist_reset">Start fresh every day</string>

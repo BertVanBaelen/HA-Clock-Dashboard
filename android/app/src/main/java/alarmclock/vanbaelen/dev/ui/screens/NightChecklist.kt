@@ -178,4 +178,4 @@ private fun AllDone(f: NightFrame, onDim: () -> Unit, onShowList: () -> Unit) {
 
 /** The line under the small clock while the checklist shows. */
 @Composable
-internal fun checklistIntro(nightStart: String): String = stringResource(R.string.checklist_intro, Format.time(LocalContext.current, nightStart))
+internal fun checklistIntro(from: String): String = stringResource(R.string.checklist_intro, Format.time(LocalContext.current, from))

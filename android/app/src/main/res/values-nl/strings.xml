@@ -515,6 +515,7 @@
     <string name="checklist_items_hint">Tik op een item om een automatisering of script te kiezen dat start als je het afvinkt.</string>
     <string name="checklist_add_action">+ Actie</string>
     <string name="checklist_pick_action">Start als “%s” is afgevinkt</string>
+    <string name="checklist_bedtime">Slaaptijd</string>
     <string name="checklist_show">Tonen op het nachtscherm</string>
     <string name="checklist_show_hint">Elke avond vanaf %s, tot alles is afgevinkt</string>
     <string name="checklist_reset">Elke dag opnieuw beginnen</string>

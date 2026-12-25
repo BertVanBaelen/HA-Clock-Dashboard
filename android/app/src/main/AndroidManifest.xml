@@ -80,8 +80,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Follows the phone, also with rotation lock; no restart, which would close the morning screen. -->
         <activity
             android:name=".alarm.RingingActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
+            android:screenOrientation="fullSensor"
             android:directBootAware="true"
             android:excludeFromRecents="true"
             android:exported="false"
