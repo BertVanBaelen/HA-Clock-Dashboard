@@ -219,7 +219,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                             when {
                                 settings.checklistEntity == null -> notSet
                                 !settings.checklistShow -> stringResource(R.string.checklist_hidden)
-                                else -> stringResource(R.string.checklist_on, from)
+                                else -> stringResource(R.string.checklist_on, Format.time(context, settings.checklistFrom))
                             },
                         ) { nav.navigate(Routes.CHECKLIST) },
                     ),

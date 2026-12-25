@@ -99,24 +99,6 @@ val NightSelected = Color(0xFF2A1C10)
 val SuperdimGlow = Color(0xFF7A1E12)
 val SuperdimInk = Color(0xFF5A170E)
 
-/** End of a sunrise and the good-morning screen after it. */
-val DayTokens = AppColors(
-    dark = false,
-    bg = Color(0xFFFFFDF8),
-    surface = Color(0xFFFFFDF8),
-    ink = Color(0xFF2A1A0E),
-    muted = Color(0xFF6B5644),
-    line = Color(0xFFEADCCB),
-    soft = Color(0xFFF6EBDD),
-    accent = Color(0xFFF2994A),
-    onAccent = Color(0xFF1A0E04),
-    accentSoft = Color(0xFFF6EBDD),
-    off = Color(0xFFD9C9B8),
-    knob = Color(0xFFFFFFFF),
-    danger = Color(0xFFB3261E),
-    warn = Color(0xFF8A5A00),
-)
-
 /** Rain bars and chances on the good-morning screen. */
 fun rainColor(t: AppColors): Color = if (t.dark) Color(0xFF7FA7CF) else Color(0xFF3F6A94)
 

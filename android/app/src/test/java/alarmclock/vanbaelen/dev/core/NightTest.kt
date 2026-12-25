@@ -332,6 +332,15 @@ class NightTest {
     }
 
     @Test
+    fun quickAlarmReplacesEarlierQuickAlarms() {
+        val old = Alarm(id = "old", time = "07:00", label = "Quick alarm")
+        val new = old.copy(id = "new")
+        val repeating = old.copy(id = "r", repeatDays = listOf("mon"))
+        val other = old.copy(id = "o", label = "Nap")
+        assertEquals(listOf("old"), QuickAlarm.earlier(listOf(old, new, repeating, other), "Quick alarm", "new").map { it.id })
+    }
+
+    @Test
     fun todoItemsDecode() {
         val items = HaJson.decodeFromString(
             ListSerializer(TodoItem.serializer()),
