@@ -10,7 +10,6 @@ import alarmclock.vanbaelen.dev.data.AgendaInfo
 import alarmclock.vanbaelen.dev.data.WeatherInfo
 import alarmclock.vanbaelen.dev.ui.AppColors
 import alarmclock.vanbaelen.dev.ui.AppIcons
-import alarmclock.vanbaelen.dev.ui.DayTokens
 import alarmclock.vanbaelen.dev.ui.Format
 import alarmclock.vanbaelen.dev.ui.NightTokens
 import alarmclock.vanbaelen.dev.ui.rainColor
@@ -106,7 +105,7 @@ import kotlin.math.roundToInt
 private sealed interface WakePhase {
     data object Ringing : WakePhase
     data class Snoozed(val alarmId: String) : WakePhase
-    data class Stopped(val ring: PlannedRing, val at: Long) : WakePhase
+    data class Stopped(val at: Long) : WakePhase
 }
 
 /** Window brightness while snoozed from this screen ("Dimmed while you snooze"). */
@@ -170,7 +169,7 @@ fun WakeScreen(
                     onSnooze()
                 },
                 onStop = {
-                    phase = WakePhase.Stopped(ring, System.currentTimeMillis())
+                    phase = WakePhase.Stopped(System.currentTimeMillis())
                     onStop()
                 },
             )
@@ -194,14 +193,14 @@ fun WakeScreen(
                     RingingService.notifySnoozed(context, again)
                 },
                 onStop = {
-                    phase = WakePhase.Stopped(snoozed, System.currentTimeMillis())
+                    phase = WakePhase.Stopped(System.currentTimeMillis())
                     runCatching { RingingService.dismissSnoozedIntent(context, snoozed).send() }
                 },
             )
         } else {
             Box(Modifier.fillMaxSize().background(SnoozeTokens.bg))
         }
-        is WakePhase.Stopped -> Morning(p.ring, p.at, onBrightness, onLightBars, onClose)
+        is WakePhase.Stopped -> Morning(p.at, onBrightness, onLightBars, onClose)
     }
 }
 
@@ -295,7 +294,7 @@ private fun WakeLayout(
             .semantics { customActions = listOf(CustomAccessibilityAction(snoozeLabel) { onSnooze(); true }) }
             .safeDrawingPadding(),
     ) {
-        val big = with(LocalDensity.current) { minOf(120.dp, maxWidth * 0.26f).toSp() }
+        val big = with(LocalDensity.current) { minOf(120.dp, maxWidth * 0.26f, maxHeight * 0.3f).toSp() }
         Column(
             Modifier.fillMaxSize().graphicsLayer { translationY = drag * 0.4f }.padding(horizontal = 24.dp, vertical = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -412,14 +411,14 @@ private fun clockOf(context: android.content.Context, minutes: Int): String = Fo
  * After Stop: today on one timeline, weather and calendar side by side. The weather and the
  * appointments of today come from Home Assistant (when set up and the phone is unlocked); tap an
  * appointment and its hours light up in the weather. Up to three scripts as buttons, and Done.
- * Light after a sunrise, dark otherwise.
+ * Always dark: no bright white screen once the alarm is off.
  */
 @Composable
-private fun Morning(ring: PlannedRing, stoppedAt: Long, onBrightness: (Float) -> Unit, onLightBars: (Boolean) -> Unit, onDone: () -> Unit) {
+private fun Morning(stoppedAt: Long, onBrightness: (Float) -> Unit, onLightBars: (Boolean) -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val app = context.app
     val scope = rememberCoroutineScope()
-    val t = if (ring.sunriseMinutes > 0) DayTokens else NightTokens
+    val t = NightTokens
     val zone = ZoneId.systemDefault()
     val stopped = Instant.ofEpochMilli(stoppedAt).atZone(zone)
     // Before the first unlock only the engine works: no settings, Room or Home Assistant.
@@ -432,8 +431,8 @@ private fun Morning(ring: PlannedRing, stoppedAt: Long, onBrightness: (Float) ->
     var done by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        onBrightness(if (t.dark) WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE else 1f)
-        onLightBars(!t.dark)
+        onBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        onLightBars(false)
     }
     LaunchedEffect(Unit) {
         if (!unlocked) return@LaunchedEffect

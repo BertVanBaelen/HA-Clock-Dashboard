@@ -79,6 +79,7 @@ fun ChecklistSettingsScreen(vm: MainViewModel, onBack: () -> Unit, onLogin: () -
     var problem by remember { mutableStateOf<Problem?>(null) }
     var itemsProblem by remember { mutableStateOf<Problem?>(null) }
     var pickFor by remember { mutableStateOf<TodoItem?>(null) }
+    var editBedtime by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         try {
             entities = app.night.entities()
@@ -189,9 +190,21 @@ fun ChecklistSettingsScreen(vm: MainViewModel, onBack: () -> Unit, onLogin: () -
                 }
             }
 
+            Card(Modifier.heightIn(min = 60.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.checklist_bedtime), style = AppType.body, fontWeight = FontWeight.Medium, color = t.ink)
+                    Text(Format.time(context, settings.checklistFrom), style = AppType.small, color = t.muted)
+                }
+                Text(
+                    stringResource(R.string.change),
+                    style = AppType.label,
+                    color = t.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = { editBedtime = true }, role = Role.Button).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 12.dp),
+                )
+            }
             ToggleCard(
                 stringResource(R.string.checklist_show),
-                stringResource(R.string.checklist_show_hint, Format.time(context, settings.nightStart)),
+                stringResource(R.string.checklist_show_hint, Format.time(context, settings.checklistFrom)),
                 settings.checklistShow,
             ) { on -> update { it.copy(checklistShow = on) } }
             ToggleCard(
@@ -203,6 +216,17 @@ fun ChecklistSettingsScreen(vm: MainViewModel, onBack: () -> Unit, onLogin: () -
                 update { it.copy(checklistSync = on) }
             }
         }
+    }
+
+    if (editBedtime) {
+        TimeDialog(
+            initial = runCatching { LocalTime.parse(settings.checklistFrom) }.getOrDefault(LocalTime.of(22, 0)),
+            onDismiss = { editBedtime = false },
+            onPick = { time ->
+                update { it.copy(checklistStart = "%02d:%02d".format(time.hour, time.minute)) }
+                editBedtime = false
+            },
+        )
     }
 
     pickFor?.let { item ->

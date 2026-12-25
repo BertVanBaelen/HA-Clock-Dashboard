@@ -6,15 +6,18 @@ import alarmclock.vanbaelen.dev.core.Alarm
 import alarmclock.vanbaelen.dev.core.Bedroom
 import alarmclock.vanbaelen.dev.core.Checklist
 import alarmclock.vanbaelen.dev.core.Draft
+import alarmclock.vanbaelen.dev.core.Drafts
 import alarmclock.vanbaelen.dev.core.HaState
 import alarmclock.vanbaelen.dev.core.NightAlarm
 import alarmclock.vanbaelen.dev.core.NightBrightness
 import alarmclock.vanbaelen.dev.core.NightPlan
 import alarmclock.vanbaelen.dev.core.NightWidget
+import alarmclock.vanbaelen.dev.core.QuickAlarm
 import alarmclock.vanbaelen.dev.core.Schedule
 import alarmclock.vanbaelen.dev.core.Sunrise
 import alarmclock.vanbaelen.dev.core.Timeline
 import alarmclock.vanbaelen.dev.core.signedOffset
+import alarmclock.vanbaelen.dev.data.AlarmSoundRow
 import alarmclock.vanbaelen.dev.data.LocalSettings
 import alarmclock.vanbaelen.dev.data.SaveResult
 import alarmclock.vanbaelen.dev.data.ScriptRow
@@ -127,6 +130,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -151,8 +155,11 @@ object NightDisplay {
 /** Resting clock, widgets open, choosing widgets, display settings, the checklist, or the quick alarm (docs/design.md, Night display). */
 enum class NightMode { IDLE, WIDGETS, EDIT, DISPLAY, CHECKLIST, QUICK }
 
-/** A quick alarm that was saved, and the repeating alarm that was skipped along with it (for the undo). */
-class QuickSet(val alarmId: String, val skipped: String?)
+/**
+ * A quick alarm that was saved, the repeating alarm skipped along with it and the still planned
+ * quick alarms it replaced, with their sound choice (for the undo).
+ */
+class QuickSet(val alarmId: String, val skipped: String?, val replaced: List<Pair<Alarm, AlarmSoundRow?>>)
 
 class NightViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as App
@@ -245,9 +252,23 @@ class NightViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Saves the quick alarm: a one-time alarm with the actions of [draft] and this phone's sound,
      * vibration and sunrise. With [skip] (a repeating alarm's id) that alarm's next ring is skipped
-     * too. Null when saving failed (the reason is flashed).
+     * too. Earlier quick alarms are removed once the new one is saved. Null when saving failed (the
+     * reason is flashed).
      */
     suspend fun saveQuick(draft: Draft, sound: String?, vibrate: Boolean, sunrise: Boolean, skip: String?): QuickSet? {
+        val id = saveWithSound(draft, sound, vibrate, if (sunrise) Sunrise.DEFAULT_MINUTES else 0, 100) ?: return null
+        val skipped = skip?.let { alarmId -> alarms.value[alarmId] }?.takeIf { app.repository.setSkip(it, true) !is SaveResult.Failed }?.id
+        // Read before deleting: what was still going to ring, and its sound choice.
+        val planned = app.engine.scheduled.value.filterNot { it.snooze }.map { it.alarmId }.toSet()
+        val local = app.repository.local.first()
+        val replaced = QuickAlarm.earlier(app.repository.effectiveAlarms().map { it.alarm }, draft.label, id)
+            .filter { app.repository.delete(it) !is SaveResult.Failed && it.id in planned }
+            .map { it to local[it.id] }
+        return QuickSet(id, skipped, replaced)
+    }
+
+    /** Saves [draft] with this phone's sound choice; the alarm's id, or null when saving failed. */
+    private suspend fun saveWithSound(draft: Draft, sound: String?, vibrate: Boolean, sunrise: Int, bright: Int): String? {
         val id = when (val result = app.repository.save(draft)) {
             is SaveResult.Saved -> result.alarm.id
             is SaveResult.Queued -> result.alarmId
@@ -256,15 +277,17 @@ class NightViewModel(application: Application) : AndroidViewModel(application) {
                 return null
             }
         }
-        app.repository.setLocal(id, sound, vibrate, if (sunrise) Sunrise.DEFAULT_MINUTES else 0, 100)
-        val skipped = skip?.let { alarmId -> alarms.value[alarmId] }?.takeIf { app.repository.setSkip(it, true) !is SaveResult.Failed }?.id
-        return QuickSet(id, skipped)
+        app.repository.setLocal(id, sound, vibrate, sunrise, bright)
+        return id
     }
 
-    /** Undo of [saveQuick]: the quick alarm is deleted and the skipped alarm rings again. */
+    /** Undo of [saveQuick]: the quick alarm is deleted, the skipped and replaced alarms ring again. */
     suspend fun undoQuick(set: QuickSet) {
         app.repository.effectiveAlarms().firstOrNull { it.alarm.id == set.alarmId }?.let { app.repository.delete(it.alarm) }
         set.skipped?.let { id -> app.repository.effectiveAlarms().firstOrNull { it.alarm.id == id }?.let { app.repository.setSkip(it.alarm, false) } }
+        set.replaced.forEach { (alarm, local) ->
+            saveWithSound(Drafts.copy(Drafts.fromAlarm(alarm)), local?.soundUri, local?.vibrate ?: true, local?.sunrise ?: 0, local?.sunriseBright ?: 100)
+        }
     }
 
     /** All lights off, or its undo while the button offers it. */
@@ -375,7 +398,6 @@ fun NightScreen(vm: MainViewModel, onExit: () -> Unit, onRinging: () -> Unit, on
     DisposableEffect(Unit) {
         val window = activity?.window
         val previous = window?.attributes?.screenBrightness
-        val orientation = activity?.requestedOrientation
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         val bars = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -389,7 +411,8 @@ fun NightScreen(vm: MainViewModel, onExit: () -> Unit, onRinging: () -> Unit, on
                 screenBrightness = previous ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
             }
             bars?.show(WindowInsetsCompat.Type.systemBars())
-            if (orientation != null) activity?.requestedOrientation = orientation
+            // Not the value from before: after a recreation that is our own landscape.
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             if ((context.applicationContext as App).engine.ringing.value == null) NightDisplay.sunriseShown = null
         }
     }
@@ -472,7 +495,7 @@ fun NightScreen(vm: MainViewModel, onExit: () -> Unit, onRinging: () -> Unit, on
     // The checklist takes the place of the resting clock in the night window until all is ticked.
     val list = checklist
     val checklistOpens = sunrise == null && list != null && run {
-        val start = runCatching { LocalTime.parse(settings.nightStart) }.getOrNull()
+        val start = runCatching { LocalTime.parse(settings.checklistFrom) }.getOrNull()
         val end = runCatching { LocalTime.parse(settings.nightEnd) }.getOrNull()
         start != null && end != null &&
             Checklist.opens(Instant.ofEpochMilli(now).atZone(zone), start, end, list.open, checklistClosedAt)
@@ -729,7 +752,7 @@ private fun NightContent(
             verticalArrangement = Arrangement.spacedBy(f.dp(8)),
         ) {
             Text(alarmLine, style = nightText(f, 14), color = t.ink)
-            Text(checklistIntro(settings.nightStart), style = nightText(f, 13).copy(lineHeight = f.sp(19.5f)), color = t.muted)
+            Text(checklistIntro(settings.checklistFrom), style = nightText(f, 13).copy(lineHeight = f.sp(19.5f)), color = t.muted)
         }
         if (widgets) {
             QuickAlarmButton(f, Modifier.offset(x = f.dp(24), y = f.dp(176)).graphicsLayer { alpha = sideA }) { night.mode.value = NightMode.QUICK }
